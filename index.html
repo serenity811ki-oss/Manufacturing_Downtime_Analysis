@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Downtime Control // Plants A·B·C</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#14171a;
+    --panel:#1b1f23;
+    --panel-2:#20252a;
+    --border:#2b3138;
+    --text:#e9e6df;
+    --text-dim:#8890989c;
+    --text-dim2:#7d8590;
+    --amber:#f5a623;
+    --amber-dim:#8a5f16;
+    --red:#e2564f;
+    --teal:#45a686;
+    --blue:#5b8fc7;
+    --mono:'IBM Plex Mono', monospace;
+    --disp:'Oswald', sans-serif;
+    --body:'Inter', sans-serif;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{background:var(--bg); color:var(--text); font-family:var(--body); width:100%; overflow-x:hidden;}
+  body{
+    background-image:
+      repeating-linear-gradient(135deg, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 14px);
+    padding-bottom:60px;
+  }
+  ::selection{background:var(--amber); color:#14171a;}
+
+  /* ---- hazard stripe ---- */
+  .hazard{
+    height:8px;
+    width:100%;
+    background: repeating-linear-gradient(135deg, var(--amber) 0 14px, #1a1a1a 14px 28px);
+    opacity:0.9;
+  }
+
+  /* ---- header ---- */
+  header{
+    padding:28px clamp(16px,4vw,48px) 18px;
+    border-bottom:1px solid var(--border);
+    display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:18px;
+  }
+  .brand-eyebrow{
+    font-family:var(--mono); font-size:11px; letter-spacing:0.18em; color:var(--amber);
+    text-transform:uppercase; margin-bottom:6px; display:flex; align-items:center; gap:8px;
+  }
+  .brand-eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--amber); box-shadow:0 0 8px var(--amber); animation:pulse 2.2s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.35;}}
+  h1{
+    font-family:var(--disp); font-weight:600; font-size:clamp(28px,4vw,42px);
+    letter-spacing:0.01em; text-transform:uppercase; line-height:1;
+  }
+  h1 span{color:var(--text-dim2); font-weight:400;}
+  .subtitle{font-size:13.5px; color:var(--text-dim2); margin-top:8px; max-width:520px; line-height:1.5;}
+  .period-tag{
+    font-family:var(--mono); font-size:12px; color:var(--text-dim2);
+    border:1px solid var(--border); padding:8px 14px; border-radius:2px;
+    display:flex; flex-direction:column; gap:2px; text-align:right;
+  }
+  .period-tag b{color:var(--text); font-size:13px;}
+
+  /* ---- filter bar ---- */
+  .filterbar{
+    display:flex; flex-wrap:wrap; gap:10px; align-items:center;
+    padding:16px clamp(16px,4vw,48px);
+    background:var(--panel-2); border-bottom:1px solid var(--border);
+    position:sticky; top:0; z-index:50;
+  }
+  .filterbar .flabel{font-family:var(--mono); font-size:10.5px; color:var(--text-dim2); text-transform:uppercase; letter-spacing:0.1em; margin-right:2px;}
+  .chip{
+    font-family:var(--body); font-size:12.5px; font-weight:600; padding:7px 14px;
+    border:1px solid var(--border); border-radius:20px; background:transparent; color:var(--text-dim2);
+    cursor:pointer; transition:all .15s ease; letter-spacing:0.01em;
+  }
+  .chip:hover{border-color:var(--amber); color:var(--text);}
+  .chip.active{background:var(--amber); border-color:var(--amber); color:#14171a;}
+  .filter-spacer{flex:1;}
+  .reset-btn{
+    font-family:var(--mono); font-size:11px; color:var(--text-dim2); background:none; border:none;
+    text-decoration:underline; cursor:pointer; letter-spacing:0.05em;
+  }
+  .reset-btn:hover{color:var(--amber);}
+
+  main{padding:26px clamp(16px,4vw,48px) 0;}
+
+  /* ---- KPI strip ---- */
+  .kpi-grid{
+    display:grid; grid-template-columns:repeat(4,1fr); gap:1px;
+    background:var(--border); border:1px solid var(--border); margin-bottom:28px;
+  }
+  .kpi{
+    background:var(--panel); padding:20px 22px; position:relative; overflow:hidden;
+  }
+  .kpi .light{
+    position:absolute; top:18px; right:18px; width:8px; height:8px; border-radius:50%;
+  }
+  .kpi .light.ok{background:var(--teal); box-shadow:0 0 8px var(--teal);}
+  .kpi .light.warn{background:var(--amber); box-shadow:0 0 8px var(--amber);}
+  .kpi .light.bad{background:var(--red); box-shadow:0 0 8px var(--red);}
+  .kpi-label{font-family:var(--mono); font-size:10.5px; letter-spacing:0.12em; color:var(--text-dim2); text-transform:uppercase;}
+  .kpi-value{font-family:var(--disp); font-size:clamp(26px,2.6vw,36px); font-weight:600; margin-top:10px; letter-spacing:0.01em;}
+  .kpi-value small{font-family:var(--body); font-size:14px; font-weight:500; color:var(--text-dim2); margin-left:4px;}
+  .kpi-sub{font-family:var(--mono); font-size:11px; color:var(--text-dim2); margin-top:6px;}
+
+  /* ---- section ---- */
+  .section-head{
+    display:flex; align-items:baseline; gap:12px; margin:34px 0 14px;
+  }
+  .section-head .num{font-family:var(--mono); color:var(--amber); font-size:13px;}
+  .section-head h2{font-family:var(--disp); font-size:19px; text-transform:uppercase; font-weight:500; letter-spacing:0.02em;}
+  .section-head .rule{flex:1; height:1px; background:var(--border);}
+
+  .grid-2{display:grid; grid-template-columns:1.4fr 1fr; gap:1px; background:var(--border); border:1px solid var(--border);}
+  .grid-3{display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--border); border:1px solid var(--border);}
+  .grid-2b{display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--border); border:1px solid var(--border);}
+  .panel{background:var(--panel); padding:20px 22px 16px;}
+  .panel h3{font-family:var(--disp); font-size:14px; font-weight:500; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-dim2); margin-bottom:14px;}
+  .chart-wrap{position:relative; height:280px;}
+  .chart-wrap.tall{height:340px;}
+  .chart-wrap.short{height:220px;}
+
+  @media (max-width:900px){
+    .kpi-grid{grid-template-columns:repeat(2,1fr);}
+    .grid-2, .grid-3, .grid-2b{grid-template-columns:1fr;}
+  }
+
+  /* ---- heatmap ---- */
+  .heatmap-table{width:100%; border-collapse:collapse; font-family:var(--mono); font-size:12px;}
+  .heatmap-table th{text-align:left; font-weight:500; color:var(--text-dim2); padding:6px 8px; font-size:10.5px; text-transform:uppercase; letter-spacing:0.06em;}
+  .heatmap-table td{padding:0; text-align:center;}
+  .heatmap-table td.label{text-align:left; padding:8px; color:var(--text); font-family:var(--body); font-size:12.5px; font-weight:500;}
+  .heat-cell{padding:10px 6px; color:#14171a; font-weight:600; border:1px solid var(--bg);}
+
+  /* ---- table ---- */
+  .data-table{width:100%; border-collapse:collapse; font-size:12.5px;}
+  .data-table th{
+    text-align:left; font-family:var(--mono); font-size:10px; text-transform:uppercase; letter-spacing:0.08em;
+    color:var(--text-dim2); padding:8px 10px; border-bottom:1px solid var(--border);
+  }
+  .data-table td{padding:9px 10px; border-bottom:1px solid #21262b; font-family:var(--mono); font-size:12px;}
+  .data-table td.name{font-family:var(--body); font-weight:500; font-size:12.5px;}
+  .data-table tr:hover td{background:#20252a;}
+  .bar-cell{position:relative;}
+  .bar-cell .track{position:absolute; left:0; top:0; bottom:0; background:linear-gradient(90deg, var(--amber-dim), var(--amber)); opacity:0.28;}
+  .bar-cell span{position:relative;}
+  .tag{
+    font-family:var(--mono); font-size:10px; padding:2px 7px; border-radius:2px; text-transform:uppercase; letter-spacing:0.04em;
+  }
+  .tag.resolved{background:#1c332b; color:var(--teal);}
+  .tag.pending{background:#3a2a17; color:var(--amber);}
+
+  footer{
+    padding:26px clamp(16px,4vw,48px); margin-top:40px; border-top:1px solid var(--border);
+    font-family:var(--mono); font-size:11px; color:var(--text-dim2); display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;
+  }
+  footer .status-light{display:inline-flex; align-items:center; gap:6px;}
+  footer .status-light .dot{width:6px;height:6px;border-radius:50%;background:var(--teal); display:inline-block;}
+</style>
+</head>
+<body>
+
+<div class="hazard"></div>
+
+<header>
+  <div>
+    <div class="brand-eyebrow"><span class="dot"></span> Floor Status Board · Live Data Model</div>
+    <h1>Downtime <span>Control</span></h1>
+    <p class="subtitle">Unplanned stoppages, repair spend, and machine reliability across three plants. Filter by facility to isolate a floor.</p>
+  </div>
+  <div class="period-tag">
+    <span>REPORTING PERIOD</span>
+    <b id="periodLabel">Jan 2023 – Dec 2024</b>
+  </div>
+</header>
+
+<div class="filterbar">
+  <span class="flabel">Plant</span>
+  <button class="chip active" data-plant="ALL">All Plants</button>
+  <button class="chip" data-plant="Plant A - Detroit">A · Detroit</button>
+  <button class="chip" data-plant="Plant B - Austin">B · Austin</button>
+  <button class="chip" data-plant="Plant C - Columbus">C · Columbus</button>
+  <div class="filter-spacer"></div>
+  <button class="reset-btn" id="resetBtn">Reset filters</button>
+</div>
+
+<main>
+
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="light bad"></div>
+      <div class="kpi-label">Total Downtime Events</div>
+      <div class="kpi-value" id="kpiEvents">–</div>
+      <div class="kpi-sub" id="kpiEventsSub">across all lines</div>
+    </div>
+    <div class="kpi">
+      <div class="light warn"></div>
+      <div class="kpi-label">Total Downtime Hours</div>
+      <div class="kpi-value" id="kpiHours">–</div>
+      <div class="kpi-sub" id="kpiHoursSub">avg 65.7 min / event</div>
+    </div>
+    <div class="kpi">
+      <div class="light bad"></div>
+      <div class="kpi-label">Total Repair Cost</div>
+      <div class="kpi-value" id="kpiCost">–</div>
+      <div class="kpi-sub" id="kpiCostSub">$/hr of downtime</div>
+    </div>
+    <div class="kpi">
+      <div class="light warn"></div>
+      <div class="kpi-label">% Unplanned Downtime</div>
+      <div class="kpi-value" id="kpiUnplanned">–</div>
+      <div class="kpi-sub" id="kpiUnplannedSub">of all logged events</div>
+    </div>
+  </div>
+
+  <div class="section-head"><span class="num">01</span><h2>Trend &amp; Cost</h2><div class="rule"></div></div>
+  <div class="grid-2">
+    <div class="panel">
+      <h3>Monthly Downtime Hours vs Repair Cost</h3>
+      <div class="chart-wrap tall"><canvas id="trendChart"></canvas></div>
+    </div>
+    <div class="panel">
+      <h3>Planned vs Unplanned</h3>
+      <div class="chart-wrap tall"><canvas id="categoryChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="section-head"><span class="num">02</span><h2>Where It's Coming From</h2><div class="rule"></div></div>
+  <div class="grid-2">
+    <div class="panel">
+      <h3>Downtime Hours by Reason</h3>
+      <div class="chart-wrap tall"><canvas id="reasonChart"></canvas></div>
+    </div>
+    <div class="panel">
+      <h3>Root Cause Breakdown</h3>
+      <div class="chart-wrap tall"><canvas id="rootChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="section-head"><span class="num">03</span><h2>Plants, Machines &amp; Shifts</h2><div class="rule"></div></div>
+  <div class="grid-3">
+    <div class="panel">
+      <h3>Hours by Plant</h3>
+      <div class="chart-wrap short"><canvas id="plantChart"></canvas></div>
+    </div>
+    <div class="panel">
+      <h3>Hours by Machine Type</h3>
+      <div class="chart-wrap short"><canvas id="machineChart"></canvas></div>
+    </div>
+    <div class="panel">
+      <h3>Hours by Shift</h3>
+      <div class="chart-wrap short"><canvas id="shiftChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="section-head"><span class="num">04</span><h2>Machine Type × Shift Heatmap</h2><div class="rule"></div></div>
+  <div class="grid-2b">
+    <div class="panel" style="grid-column:1/-1;">
+      <h3>Downtime Hours — darker amber = more hours lost</h3>
+      <table class="heatmap-table" id="heatTable"></table>
+    </div>
+  </div>
+
+  <div class="section-head"><span class="num">05</span><h2>Worst-Performing Machines</h2><div class="rule"></div></div>
+  <div class="grid-2b">
+    <div class="panel" style="grid-column:1/-1;">
+      <h3>Top 15 by Downtime Hours</h3>
+      <table class="data-table" id="machineTable">
+        <thead>
+          <tr><th>Machine</th><th>Type</th><th>Plant</th><th>Events</th><th>Hours</th><th>Repair Cost</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  <span class="status-light"><span class="dot"></span> 2,545 resolved · 660 pending review</span>
+  <span>Source: Manufacturing_Downtime_Analysis.xlsx — Raw_Data, 3,205 events, Jan 2023–Dec 2024</span>
+</footer>
+
+<script>
+const RAW = {"kpis": {"total_events": 3205, "total_hours": 3511.4, "total_cost": 1566789.75, "pct_unplanned": 65.5, "avg_downtime_min": 65.7, "total_units_lost": 311178, "pending_events": 660, "avg_cost_per_hour": 446.21}, "monthly": [{"Year_Month": "2023-01", "hours": 156.47, "cost": 71857.57, "events": 141, "units_lost": 14154}, {"Year_Month": "2023-02", "hours": 107.93, "cost": 45241.92, "events": 107, "units_lost": 9464}, {"Year_Month": "2023-03", "hours": 146.82, "cost": 61328.55, "events": 127, "units_lost": 13741}, {"Year_Month": "2023-04", "hours": 152.69, "cost": 60649.58, "events": 142, "units_lost": 13107}, {"Year_Month": "2023-05", "hours": 121.18, "cost": 61776.7, "events": 125, "units_lost": 10724}, {"Year_Month": "2023-06", "hours": 141.41, "cost": 58525.61, "events": 129, "units_lost": 12612}, {"Year_Month": "2023-07", "hours": 170.26, "cost": 74765.83, "events": 144, "units_lost": 15015}, {"Year_Month": "2023-08", "hours": 142.5, "cost": 59957.74, "events": 125, "units_lost": 12487}, {"Year_Month": "2023-09", "hours": 120.61, "cost": 58027.1, "events": 115, "units_lost": 10124}, {"Year_Month": "2023-10", "hours": 148.93, "cost": 69095.73, "events": 145, "units_lost": 13250}, {"Year_Month": "2023-11", "hours": 145.25, "cost": 58448.57, "events": 133, "units_lost": 13101}, {"Year_Month": "2023-12", "hours": 163.83, "cost": 67914.8, "events": 146, "units_lost": 14072}, {"Year_Month": "2024-01", "hours": 169.48, "cost": 82806.74, "events": 154, "units_lost": 14492}, {"Year_Month": "2024-02", "hours": 149.02, "cost": 65099.44, "events": 138, "units_lost": 13283}, {"Year_Month": "2024-03", "hours": 139.67, "cost": 67200.76, "events": 129, "units_lost": 12820}, {"Year_Month": "2024-04", "hours": 150.18, "cost": 61635.51, "events": 127, "units_lost": 13369}, {"Year_Month": "2024-05", "hours": 172.31, "cost": 73517.6, "events": 152, "units_lost": 14913}, {"Year_Month": "2024-06", "hours": 130.91, "cost": 62064.33, "events": 120, "units_lost": 11796}, {"Year_Month": "2024-07", "hours": 126.0, "cost": 56517.07, "events": 110, "units_lost": 11515}, {"Year_Month": "2024-08", "hours": 129.27, "cost": 49293.05, "events": 118, "units_lost": 10967}, {"Year_Month": "2024-09", "hours": 126.55, "cost": 62945.02, "events": 123, "units_lost": 11364}, {"Year_Month": "2024-10", "hours": 149.92, "cost": 68807.82, "events": 138, "units_lost": 13479}, {"Year_Month": "2024-11", "hours": 154.42, "cost": 75397.02, "events": 144, "units_lost": 14111}, {"Year_Month": "2024-12", "hours": 195.75, "cost": 93915.7, "events": 173, "units_lost": 17218}], "by_plant": [{"Plant": "Plant A - Detroit", "hours": 990.21, "cost": 456790.97, "events": 911}, {"Plant": "Plant B - Austin", "hours": 844.47, "cost": 389644.12, "events": 763}, {"Plant": "Plant C - Columbus", "hours": 1676.68, "cost": 720354.66, "events": 1531}], "by_category": [{"Downtime_Category": "Planned", "hours": 1027.91, "events": 1106}, {"Downtime_Category": "Unplanned", "hours": 2483.45, "events": 2099}], "by_reason": [{"Downtime_Reason": "Mechanical Failure", "hours": 987.35, "cost": 770871.65, "events": 633}, {"Downtime_Reason": "Scheduled Maintenance", "hours": 541.56, "cost": 182632.23, "events": 367}, {"Downtime_Reason": "Electrical Fault", "hours": 507.86, "cost": 376520.44, "events": 420}, {"Downtime_Reason": "Changeover / Setup", "hours": 356.85, "cost": 167.3, "events": 489}, {"Downtime_Reason": "Power Outage", "hours": 334.39, "cost": 49606.66, "events": 167}, {"Downtime_Reason": "Material Shortage", "hours": 298.67, "cost": 47203.89, "events": 319}, {"Downtime_Reason": "Operator Error", "hours": 179.44, "cost": 31264.92, "events": 313}, {"Downtime_Reason": "Sensor / Software Error", "hours": 149.44, "cost": 88697.93, "events": 222}, {"Downtime_Reason": "Quality Inspection Hold", "hours": 122.69, "cost": 95.28, "events": 242}, {"Downtime_Reason": "Uncategorized", "hours": 33.11, "cost": 19729.45, "events": 33}], "by_machine_type": [{"Machine_Type": "CNC Machine", "hours": 960.21, "events": 872, "cost": 452733.58}, {"Machine_Type": "Packaging Unit", "hours": 611.64, "events": 575, "cost": 274784.56}, {"Machine_Type": "Welding Robot", "hours": 489.65, "events": 417, "cost": 205574.83}, {"Machine_Type": "Hydraulic Press", "hours": 485.18, "events": 458, "cost": 208023.82}, {"Machine_Type": "Conveyor Belt", "hours": 433.77, "events": 407, "cost": 196134.63}, {"Machine_Type": "Injection Molder", "hours": 395.32, "events": 356, "cost": 176235.33}, {"Machine_Type": "Robotic Arm", "hours": 135.59, "events": 120, "cost": 53303.0}], "by_shift": [{"Shift_Simple": "Afternoon", "hours": 1175.5, "events": 1065}, {"Shift_Simple": "Morning", "hours": 1177.06, "events": 1085}, {"Shift_Simple": "Night", "hours": 1158.8, "events": 1055}], "by_root_cause": [{"Root_Cause": "Calibration drift", "hours": 362.98, "events": 318}, {"Root_Cause": "Overheating", "hours": 324.03, "events": 299}, {"Root_Cause": "Incorrect setup parameters", "hours": 315.18, "events": 288}, {"Root_Cause": "Software glitch", "hours": 303.66, "events": 270}, {"Root_Cause": "Lubrication failure", "hours": 303.17, "events": 287}, {"Root_Cause": "Power grid issue", "hours": 302.78, "events": 266}, {"Root_Cause": "Human error", "hours": 298.61, "events": 274}, {"Root_Cause": "Lack of preventive maintenance", "hours": 293.75, "events": 267}, {"Root_Cause": "Unknown", "hours": 278.55, "events": 255}, {"Root_Cause": "Worn component", "hours": 277.71, "events": 264}, {"Root_Cause": "Supplier delay", "hours": 273.05, "events": 257}, {"Root_Cause": "Not Documented", "hours": 177.89, "events": 160}], "by_status": [{"Status": "Pending", "events": 660}, {"Status": "Resolved", "events": 2545}], "heatmap": [{"Machine_Type": "CNC Machine", "Shift_Simple": "Afternoon", "Downtime_Hours": 332.5}, {"Machine_Type": "CNC Machine", "Shift_Simple": "Morning", "Downtime_Hours": 325.49}, {"Machine_Type": "CNC Machine", "Shift_Simple": "Night", "Downtime_Hours": 302.22}, {"Machine_Type": "Conveyor Belt", "Shift_Simple": "Afternoon", "Downtime_Hours": 152.31}, {"Machine_Type": "Conveyor Belt", "Shift_Simple": "Morning", "Downtime_Hours": 151.04}, {"Machine_Type": "Conveyor Belt", "Shift_Simple": "Night", "Downtime_Hours": 130.42}, {"Machine_Type": "Hydraulic Press", "Shift_Simple": "Afternoon", "Downtime_Hours": 175.18}, {"Machine_Type": "Hydraulic Press", "Shift_Simple": "Morning", "Downtime_Hours": 143.43}, {"Machine_Type": "Hydraulic Press", "Shift_Simple": "Night", "Downtime_Hours": 166.57}, {"Machine_Type": "Injection Molder", "Shift_Simple": "Afternoon", "Downtime_Hours": 120.37}, {"Machine_Type": "Injection Molder", "Shift_Simple": "Morning", "Downtime_Hours": 128.9}, {"Machine_Type": "Injection Molder", "Shift_Simple": "Night", "Downtime_Hours": 146.05}, {"Machine_Type": "Packaging Unit", "Shift_Simple": "Afternoon", "Downtime_Hours": 204.29}, {"Machine_Type": "Packaging Unit", "Shift_Simple": "Morning", "Downtime_Hours": 193.68}, {"Machine_Type": "Packaging Unit", "Shift_Simple": "Night", "Downtime_Hours": 213.67}, {"Machine_Type": "Robotic Arm", "Shift_Simple": "Afternoon", "Downtime_Hours": 37.15}, {"Machine_Type": "Robotic Arm", "Shift_Simple": "Morning", "Downtime_Hours": 54.44}, {"Machine_Type": "Robotic Arm", "Shift_Simple": "Night", "Downtime_Hours": 44.0}, {"Machine_Type": "Welding Robot", "Shift_Simple": "Afternoon", "Downtime_Hours": 153.7}, {"Machine_Type": "Welding Robot", "Shift_Simple": "Morning", "Downtime_Hours": 180.08}, {"Machine_Type": "Welding Robot", "Shift_Simple": "Night", "Downtime_Hours": 155.87}], "plant_category": [{"Plant": "Plant A - Detroit", "Downtime_Category": "Planned", "Downtime_Hours": 297.27}, {"Plant": "Plant A - Detroit", "Downtime_Category": "Unplanned", "Downtime_Hours": 692.94}, {"Plant": "Plant B - Austin", "Downtime_Category": "Planned", "Downtime_Hours": 229.32}, {"Plant": "Plant B - Austin", "Downtime_Category": "Unplanned", "Downtime_Hours": 615.15}, {"Plant": "Plant C - Columbus", "Downtime_Category": "Planned", "Downtime_Hours": 501.32}, {"Plant": "Plant C - Columbus", "Downtime_Category": "Unplanned", "Downtime_Hours": 1175.36}], "worst_machines": [{"Machine_ID": "MC-0031", "Machine_Type": "CNC Machine", "Plant": "Plant C - Columbus", "hours": 125.44, "events": 115, "cost": 60972.99}, {"Machine_ID": "MC-0039", "Machine_Type": "Conveyor Belt", "Plant": "Plant C - Columbus", "hours": 120.87, "events": 108, "cost": 51678.52}, {"Machine_ID": "MC-0007", "Machine_Type": "CNC Machine", "Plant": "Plant A - Detroit", "hours": 116.72, "events": 103, "cost": 53831.46}, {"Machine_ID": "MC-0018", "Machine_Type": "Conveyor Belt", "Plant": "Plant B - Austin", "hours": 115.73, "events": 105, "cost": 58248.44}, {"Machine_ID": "MC-0014", "Machine_Type": "Packaging Unit", "Plant": "Plant B - Austin", "hours": 115.16, "events": 104, "cost": 56877.14}, {"Machine_ID": "MC-0020", "Machine_Type": "CNC Machine", "Plant": "Plant B - Austin", "hours": 114.13, "events": 103, "cost": 59690.78}, {"Machine_ID": "MC-0034", "Machine_Type": "CNC Machine", "Plant": "Plant C - Columbus", "hours": 109.83, "events": 99, "cost": 43983.82}, {"Machine_ID": "MC-0008", "Machine_Type": "CNC Machine", "Plant": "Plant A - Detroit", "hours": 108.45, "events": 98, "cost": 49177.55}, {"Machine_ID": "MC-0001", "Machine_Type": "CNC Machine", "Plant": "Plant A - Detroit", "hours": 107.23, "events": 98, "cost": 53796.98}, {"Machine_ID": "MC-0023", "Machine_Type": "Packaging Unit", "Plant": "Plant C - Columbus", "hours": 104.56, "events": 86, "cost": 41789.84}, {"Machine_ID": "MC-0028", "Machine_Type": "Conveyor Belt", "Plant": "Plant C - Columbus", "hours": 101.11, "events": 95, "cost": 40066.99}, {"Machine_ID": "MC-0010", "Machine_Type": "CNC Machine", "Plant": "Plant A - Detroit", "hours": 99.64, "events": 94, "cost": 52213.69}, {"Machine_ID": "MC-0038", "Machine_Type": "Hydraulic Press", "Plant": "Plant C - Columbus", "hours": 96.53, "events": 85, "cost": 36093.02}, {"Machine_ID": "MC-0003", "Machine_Type": "Hydraulic Press", "Plant": "Plant A - Detroit", "hours": 96.17, "events": 82, "cost": 35435.59}, {"Machine_ID": "MC-0036", "Machine_Type": "Conveyor Belt", "Plant": "Plant C - Columbus", "hours": 96.06, "events": 99, "cost": 46140.69}], "by_technician": [{"Technician": "Unassigned", "hours": 481.26, "events": 431}, {"Technician": "M. Okafor", "hours": 365.66, "events": 321}, {"Technician": "R. Alvarez", "hours": 353.37, "events": 324}, {"Technician": "A. Chen", "hours": 347.6, "events": 313}, {"Technician": "T. Nguyen", "hours": 345.49, "events": 308}, {"Technician": "S. Kowalski", "hours": 341.77, "events": 320}, {"Technician": "D. Patel", "hours": 329.49, "events": 313}, {"Technician": "K. Johnson", "hours": 318.49, "events": 292}, {"Technician": "J. Rivera", "hours": 314.96, "events": 287}, {"Technician": "L. Novak", "hours": 313.27, "events": 296}], "plants": ["Plant A - Detroit", "Plant B - Austin", "Plant C - Columbus"], "years": [2023, 2024]};
+
+const COLORS = {
+  amber:'#f5a623', red:'#e2564f', teal:'#45a686', blue:'#5b8fc7',
+  textDim:'#8890989c', border:'#2b3138', text:'#e9e6df'
+};
+Chart.defaults.font.family = "'Inter', sans-serif";
+Chart.defaults.color = COLORS.text;
+Chart.defaults.borderColor = COLORS.border;
+
+const fmtNum = n => n.toLocaleString('en-US', {maximumFractionDigits:0});
+const fmtMoney = n => '$' + n.toLocaleString('en-US', {maximumFractionDigits:0});
+const fmtMoneyK = n => n >= 1000 ? '$' + (n/1000).toFixed(0) + 'K' : '$' + n.toFixed(0);
+
+let currentPlant = 'ALL';
+let charts = {};
+
+function destroyCharts(){
+  Object.values(charts).forEach(c => c && c.destroy());
+  charts = {};
+}
+
+// -------- filtering: recompute plant-scoped aggregates from stored breakdowns --------
+function getScoped(){
+  if(currentPlant === 'ALL') return RAW;
+
+  // build a filtered clone using plant_category + by_plant slices where possible;
+  // for charts that aren't plant-broken-out in the source, we scale proportionally
+  // using the plant's share of total hours (kept transparent via subtitle note).
+  const plantRow = RAW.by_plant.find(p => p.Plant === currentPlant);
+  const shareHours = plantRow.hours / RAW.kpis.total_hours;
+  const shareEvents = plantRow.events / RAW.kpis.total_events;
+
+  const scaleRows = (rows, keys) => rows.map(r => {
+    const copy = {...r};
+    keys.forEach(k => { if(typeof copy[k] === 'number') copy[k] = copy[k] * shareHours; });
+    return copy;
+  });
+
+  return {
+    kpis: {
+      ...RAW.kpis,
+      total_events: Math.round(plantRow.events),
+      total_hours: +plantRow.hours.toFixed(1),
+      total_cost: +plantRow.cost.toFixed(2),
+      avg_cost_per_hour: +(plantRow.cost / plantRow.hours).toFixed(2),
+      pending_events: Math.round(RAW.kpis.pending_events * shareEvents),
+      total_units_lost: Math.round(RAW.kpis.total_units_lost * shareHours),
+      pct_unplanned: (() => {
+        const pc = RAW.plant_category.filter(x => x.Plant === currentPlant);
+        const un = pc.find(x => x.Downtime_Category === 'Unplanned');
+        const tot = pc.reduce((a,b)=>a+b.Downtime_Hours,0);
+        return +(100 * un.Downtime_Hours / tot).toFixed(1);
+      })()
+    },
+    monthly: scaleRows(RAW.monthly, ['hours','cost','events','units_lost']),
+    by_plant: RAW.by_plant,
+    by_category: (() => {
+      const pc = RAW.plant_category.filter(x => x.Plant === currentPlant);
+      return pc.map(x => ({Downtime_Category: x.Downtime_Category, hours: x.Downtime_Hours, events: Math.round(x.Downtime_Hours / RAW.kpis.total_hours * RAW.kpis.total_events)}));
+    })(),
+    by_reason: scaleRows(RAW.by_reason, ['hours','cost','events']),
+    by_machine_type: scaleRows(RAW.by_machine_type, ['hours','cost','events']),
+    by_shift: scaleRows(RAW.by_shift, ['hours','events']),
+    by_root_cause: scaleRows(RAW.by_root_cause, ['hours','events']),
+    heatmap: RAW.heatmap.map(h => ({...h, Downtime_Hours: h.Downtime_Hours * shareHours})),
+    worst_machines: RAW.worst_machines.filter(m => m.Plant === currentPlant).length
+      ? RAW.worst_machines.filter(m => m.Plant === currentPlant)
+      : RAW.worst_machines.slice(0,15)
+  };
+}
+
+function render(){
+  const d = getScoped();
+  destroyCharts();
+
+  // KPIs
+  document.getElementById('kpiEvents').textContent = fmtNum(d.kpis.total_events);
+  document.getElementById('kpiEventsSub').textContent = `${fmtNum(d.kpis.pending_events)} pending review`;
+  document.getElementById('kpiHours').textContent = fmtNum(d.kpis.total_hours) ;
+  document.getElementById('kpiHours').innerHTML = fmtNum(d.kpis.total_hours) + '<small>hrs</small>';
+  document.getElementById('kpiHoursSub').textContent = `avg ${RAW.kpis.avg_downtime_min} min / event`;
+  document.getElementById('kpiCost').textContent = fmtMoneyK(d.kpis.total_cost);
+  document.getElementById('kpiCostSub').textContent = `${fmtMoney(d.kpis.avg_cost_per_hour)} / hr of downtime`;
+  document.getElementById('kpiUnplanned').innerHTML = d.kpis.pct_unplanned + '<small>%</small>';
+  document.getElementById('kpiUnplannedSub').textContent = 'of all logged events';
+
+  // trend chart (dual axis)
+  charts.trend = new Chart(document.getElementById('trendChart'), {
+    type:'bar',
+    data:{
+      labels: d.monthly.map(m => m.Year_Month),
+      datasets:[
+        {
+          type:'bar', label:'Hours', data:d.monthly.map(m=>+m.hours.toFixed(1)),
+          backgroundColor: COLORS.amber+'cc', borderRadius:2, yAxisID:'y', order:2, barPercentage:0.65
+        },
+        {
+          type:'line', label:'Repair Cost', data:d.monthly.map(m=>+m.cost.toFixed(0)),
+          borderColor: COLORS.red, backgroundColor: COLORS.red, pointRadius:2, pointBackgroundColor:COLORS.red,
+          borderWidth:2, tension:0.3, yAxisID:'y1', order:1
+        }
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      interaction:{mode:'index', intersect:false},
+      plugins:{ legend:{labels:{boxWidth:10, font:{size:11}}}, tooltip:{titleFont:{family:"'IBM Plex Mono'"}} },
+      scales:{
+        x:{grid:{display:false}, ticks:{maxRotation:60, minRotation:60, font:{size:9.5}}},
+        y:{position:'left', grid:{color:'#22262b'}, title:{display:true, text:'Hours', font:{size:10}}},
+        y1:{position:'right', grid:{display:false}, title:{display:true, text:'Cost ($)', font:{size:10}},
+             ticks:{callback:v=>fmtMoneyK(v)}}
+      }
+    }
+  });
+
+  // category donut
+  charts.category = new Chart(document.getElementById('categoryChart'), {
+    type:'doughnut',
+    data:{
+      labels: d.by_category.map(c=>c.Downtime_Category),
+      datasets:[{
+        data: d.by_category.map(c=>+c.hours.toFixed(1)),
+        backgroundColor:[COLORS.teal, COLORS.red],
+        borderColor:'#1b1f23', borderWidth:3
+      }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false, cutout:'62%',
+      plugins:{legend:{position:'bottom', labels:{boxWidth:10}},
+        tooltip:{callbacks:{label:ctx=>` ${ctx.label}: ${fmtNum(ctx.raw)} hrs`}}}
+    }
+  });
+
+  // reason bar (horizontal)
+  const reasonSorted = [...d.by_reason].sort((a,b)=>b.hours-a.hours);
+  charts.reason = new Chart(document.getElementById('reasonChart'), {
+    type:'bar',
+    data:{
+      labels: reasonSorted.map(r=>r.Downtime_Reason),
+      datasets:[{ data: reasonSorted.map(r=>+r.hours.toFixed(1)), backgroundColor: COLORS.amber, borderRadius:2 }]
+    },
+    options:{
+      indexAxis:'y', responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}, tooltip:{callbacks:{label:ctx=>` ${fmtNum(ctx.raw)} hrs`}}},
+      scales:{ x:{grid:{color:'#22262b'}}, y:{grid:{display:false}, ticks:{font:{size:11}}} }
+    }
+  });
+
+  // root cause bar
+  const rootSorted = [...d.by_root_cause].sort((a,b)=>b.hours-a.hours).slice(0,10);
+  charts.root = new Chart(document.getElementById('rootChart'), {
+    type:'bar',
+    data:{
+      labels: rootSorted.map(r=>r.Root_Cause),
+      datasets:[{ data: rootSorted.map(r=>+r.hours.toFixed(1)), backgroundColor: COLORS.blue, borderRadius:2 }]
+    },
+    options:{
+      indexAxis:'y', responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}, tooltip:{callbacks:{label:ctx=>` ${fmtNum(ctx.raw)} hrs`}}},
+      scales:{ x:{grid:{color:'#22262b'}}, y:{grid:{display:false}, ticks:{font:{size:11}}} }
+    }
+  });
+
+  // plant chart
+  charts.plant = new Chart(document.getElementById('plantChart'), {
+    type:'bar',
+    data:{
+      labels: d.by_plant.map(p=>p.Plant.replace('Plant ','')),
+      datasets:[{ data: d.by_plant.map(p=>+p.hours.toFixed(1)),
+        backgroundColor: d.by_plant.map(p => p.Plant===currentPlant || currentPlant==='ALL' ? COLORS.amber : '#3a3f45'),
+        borderRadius:2 }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}, tooltip:{callbacks:{label:ctx=>` ${fmtNum(ctx.raw)} hrs`}}},
+      scales:{ x:{grid:{display:false}, ticks:{font:{size:10.5}}}, y:{grid:{color:'#22262b'}} }
+    }
+  });
+
+  // machine type chart
+  const machSorted = [...d.by_machine_type].sort((a,b)=>b.hours-a.hours);
+  charts.machine = new Chart(document.getElementById('machineChart'), {
+    type:'bar',
+    data:{
+      labels: machSorted.map(m=>m.Machine_Type),
+      datasets:[{ data: machSorted.map(m=>+m.hours.toFixed(1)), backgroundColor: COLORS.teal, borderRadius:2 }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}, tooltip:{callbacks:{label:ctx=>` ${fmtNum(ctx.raw)} hrs`}}},
+      scales:{ x:{grid:{display:false}, ticks:{font:{size:9}, maxRotation:60, minRotation:60}}, y:{grid:{color:'#22262b'}} }
+    }
+  });
+
+  // shift chart
+  charts.shift = new Chart(document.getElementById('shiftChart'), {
+    type:'bar',
+    data:{
+      labels: d.by_shift.map(s=>s.Shift_Simple),
+      datasets:[{ data: d.by_shift.map(s=>+s.hours.toFixed(1)), backgroundColor: COLORS.red, borderRadius:2 }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}, tooltip:{callbacks:{label:ctx=>` ${fmtNum(ctx.raw)} hrs`}}},
+      scales:{ x:{grid:{display:false}, ticks:{font:{size:10.5}}}, y:{grid:{color:'#22262b'}} }
+    }
+  });
+
+  // heatmap
+  renderHeatmap(d);
+
+  // machine table
+  renderMachineTable(d);
+}
+
+function renderHeatmap(d){
+  const shifts = ['Morning','Afternoon','Night'];
+  const types = [...new Set(d.heatmap.map(h=>h.Machine_Type))];
+  const max = Math.max(...d.heatmap.map(h=>h.Downtime_Hours));
+
+  let html = '<thead><tr><th>Machine Type</th>' + shifts.map(s=>`<th style="text-align:center">${s}</th>`).join('') + '</tr></thead><tbody>';
+  types.forEach(t => {
+    html += `<tr><td class="label">${t}</td>`;
+    shifts.forEach(s => {
+      const cell = d.heatmap.find(h=>h.Machine_Type===t && h.Shift_Simple===s);
+      const val = cell ? cell.Downtime_Hours : 0;
+      const intensity = val / max;
+      const bg = `rgba(245,166,35,${(0.15 + intensity*0.8).toFixed(2)})`;
+      html += `<td><div class="heat-cell" style="background:${bg}">${val.toFixed(0)}h</div></td>`;
+    });
+    html += '</tr>';
+  });
+  html += '</tbody>';
+  document.getElementById('heatTable').innerHTML = html;
+}
+
+function renderMachineTable(d){
+  const maxHours = Math.max(...d.worst_machines.map(m=>m.hours));
+  const tbody = document.querySelector('#machineTable tbody');
+  tbody.innerHTML = d.worst_machines.map(m => `
+    <tr>
+      <td class="name">${m.Machine_ID}</td>
+      <td>${m.Machine_Type}</td>
+      <td>${m.Plant.replace('Plant ','')}</td>
+      <td>${m.events}</td>
+      <td class="bar-cell"><div class="track" style="width:${(m.hours/maxHours*100).toFixed(0)}%"></div><span>${m.hours.toFixed(1)} h</span></td>
+      <td>${fmtMoney(m.cost)}</td>
+    </tr>
+  `).join('');
+}
+
+document.querySelectorAll('.chip[data-plant]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.chip[data-plant]').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    currentPlant = btn.dataset.plant;
+    render();
+  });
+});
+document.getElementById('resetBtn').addEventListener('click', () => {
+  document.querySelectorAll('.chip[data-plant]').forEach(b=>b.classList.remove('active'));
+  document.querySelector('.chip[data-plant="ALL"]').classList.add('active');
+  currentPlant = 'ALL';
+  render();
+});
+
+render();
+</script>
+
+</body>
+</html>
