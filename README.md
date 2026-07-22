@@ -1,4 +1,4 @@
-# 🏭 Downtime Control — Manufacturing Reliability & Cost Analytics
+#  Downtime Control — Manufacturing Reliability & Cost Analytics
 
 **An interactive analytics dashboard that turns 3,205 raw downtime logs from three manufacturing plants into a live decision-support tool — surfacing $1.56M in repair spend, 3,511 lost production hours, and the exact machines, shifts, and root causes driving them.**
 
